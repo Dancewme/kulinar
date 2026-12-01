@@ -4,6 +4,11 @@ database.db
 local.db
 .venv/
 .env
+.env.local
+.env.*.local
+
+# служебные файлы Vercel CLI
+.vercel/
 
 # временные файлы отладки
 *.log

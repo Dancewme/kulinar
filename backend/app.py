@@ -52,6 +52,17 @@ if "*" in ALLOWED_ORIGINS:
 MAX_NAME_LENGTH = 100
 MAX_NOTES_LENGTH = 1000
 
+# Идентификатор деплоя/запуска. На serverless (Vercel) каждый холодный старт —
+# это новый процесс, и стирать сессии при каждом старте значило бы постоянно
+# разлогинивать админа. Поэтому токены сбрасываются только при смене
+# идентификатора: новый деплой на Vercel или новый процесс на Render.
+DEPLOY_ID = (
+    os.environ.get("VERCEL_DEPLOYMENT_ID")
+    or os.environ.get("RENDER_INSTANCE_ID")
+    or os.environ.get("RENDER_GIT_COMMIT")
+    or ""
+)
+
 
 # --- Работа с БД ------------------------------------------------------------
 
@@ -125,9 +136,22 @@ def init_db() -> None:
             """
         )
 
-        # Токены живут в рамках одного запуска процесса: после перезапуска
-        # (в том числе пробуждения free-сервиса Render) старые сессии мертвы.
-        conn.execute("DELETE FROM tokens")
+        # Токены живут в рамках одного деплоя. Если платформа не сообщает
+        # идентификатор деплоя (локальный запуск), сессии сбрасываются при
+        # каждом старте, как и раньше.
+        if DEPLOY_ID:
+            stored = conn.execute(
+                "SELECT value FROM meta WHERE key = 'deploy_id'"
+            ).fetchone()
+            if stored is None or stored[0] != DEPLOY_ID:
+                conn.execute("DELETE FROM tokens")
+                conn.execute("DELETE FROM meta WHERE key = 'deploy_id'")
+                conn.execute(
+                    "INSERT INTO meta (key, value) VALUES ('deploy_id', ?)",
+                    (DEPLOY_ID,),
+                )
+        else:
+            conn.execute("DELETE FROM tokens")
 
         initialized = conn.execute(
             "SELECT 1 FROM meta WHERE key = 'initialized'"

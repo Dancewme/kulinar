@@ -1,0 +1,10 @@
+# Секреты и локальные файлы не должны попадать в сборку
+.env
+.env.local
+.env.*.local
+local.db
+local.db-*
+__pycache__/
+*.pyc
+.venv/
+smoke_test.sh
