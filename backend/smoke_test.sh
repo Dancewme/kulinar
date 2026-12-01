@@ -22,6 +22,9 @@
 set -u
 
 BASE_URL="${1:-http://127.0.0.1:8000}"
+# Пароль админа: по умолчанию fallback бэкенда, иначе — из окружения.
+ADMIN_PASSWORD="${ADMIN_PASSWORD:-admin123}"
+JSON_PASSWORD="$(printf '%s' "$ADMIN_PASSWORD" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g')"
 PASS=0
 FAIL=0
 TMP_DIR="$(mktemp -d)"
@@ -104,7 +107,7 @@ request POST /api/login '{"password":"wrong-password"}'
 expect_code "неверный пароль -> 401" 401
 expect_contains "ошибка Invalid password" '"error":"Invalid password"'
 
-request POST /api/login '{"password":"admin123"}'
+request POST /api/login "{\"password\":\"$JSON_PASSWORD\"}"
 expect_code "верный пароль -> 200" 200
 TOKEN="$(printf '%s' "$BODY" | sed -E 's/.*"token":"([^"]+)".*/\1/')"
 if [ -n "$TOKEN" ] && [ "$TOKEN" != "$BODY" ]; then

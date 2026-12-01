@@ -52,16 +52,10 @@ if "*" in ALLOWED_ORIGINS:
 MAX_NAME_LENGTH = 100
 MAX_NOTES_LENGTH = 1000
 
-# Идентификатор деплоя/запуска. На serverless (Vercel) каждый холодный старт —
-# это новый процесс, и стирать сессии при каждом старте значило бы постоянно
-# разлогинивать админа. Поэтому токены сбрасываются только при смене
-# идентификатора: новый деплой на Vercel или новый процесс на Render.
-DEPLOY_ID = (
-    os.environ.get("VERCEL_DEPLOYMENT_ID")
-    or os.environ.get("RENDER_INSTANCE_ID")
-    or os.environ.get("RENDER_GIT_COMMIT")
-    or ""
-)
+# Сессии живут сутки. На serverless (Vercel) каждый инстанс выполняет init_db()
+# при старте, поэтому очистка «всех токенов при запуске» разлогинивала бы админа
+# на каждом холодном старте и плодила гонки между параллельными инстансами.
+TOKEN_TTL_SECONDS = 24 * 60 * 60
 
 
 # --- Работа с БД ------------------------------------------------------------
@@ -136,22 +130,12 @@ def init_db() -> None:
             """
         )
 
-        # Токены живут в рамках одного деплоя. Если платформа не сообщает
-        # идентификатор деплоя (локальный запуск), сессии сбрасываются при
-        # каждом старте, как и раньше.
-        if DEPLOY_ID:
-            stored = conn.execute(
-                "SELECT value FROM meta WHERE key = 'deploy_id'"
-            ).fetchone()
-            if stored is None or stored[0] != DEPLOY_ID:
-                conn.execute("DELETE FROM tokens")
-                conn.execute("DELETE FROM meta WHERE key = 'deploy_id'")
-                conn.execute(
-                    "INSERT INTO meta (key, value) VALUES ('deploy_id', ?)",
-                    (DEPLOY_ID,),
-                )
-        else:
-            conn.execute("DELETE FROM tokens")
+        # Просроченные сессии удаляются при старте. Живые токены не трогаем:
+        # на serverless старт происходит на каждом новом инстансе.
+        conn.execute(
+            "DELETE FROM tokens WHERE created_at < ?",
+            (int(time.time()) - TOKEN_TTL_SECONDS,),
+        )
 
         initialized = conn.execute(
             "SELECT 1 FROM meta WHERE key = 'initialized'"
@@ -200,6 +184,16 @@ app.add_middleware(
     allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
     allow_headers=["Content-Type", "Authorization"],
 )
+
+
+# Меню меняется при каждой правке, а перед бэкендом может стоять прокси
+# (Netlify), который кэширует ответы на edge. Запрещаем кэширование всем
+# ответам API, чтобы фронт всегда видел актуальные данные.
+@app.middleware("http")
+async def no_store(request: Request, call_next):
+    response = await call_next(request)
+    response.headers["Cache-Control"] = "no-store"
+    return response
 
 
 # --- Модели тел запросов ----------------------------------------------------

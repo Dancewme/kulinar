@@ -377,11 +377,14 @@
       const token = getToken();
       if (token && !isLogin) headers["Authorization"] = "Bearer " + token;
 
+      // Прокси Netlify кэширует ответы на edge. Бэкенд присылает no-store,
+      // а браузеру дополнительно запрещаем кэш, чтобы меню всегда было свежим.
       let response;
       try {
         response = await fetch(BACKEND_URL + path, {
           method,
           headers,
+          cache: method === "GET" ? "no-store" : "default",
           body: body !== undefined ? JSON.stringify(body) : undefined
         });
       } catch {

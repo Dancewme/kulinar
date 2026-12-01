@@ -1,0 +1,47 @@
+plugins = []
+
+[functions]
+
+[functions."*"]
+
+[build]
+publish = "D:\\Projects\\kulinar"
+publishOrigin = "default"
+
+[build.environment]
+
+[build.processing]
+
+[build.processing.css]
+
+[build.processing.html]
+
+[build.processing.images]
+
+[build.processing.js]
+
+[build.services]
+
+[[headers]]
+for = "/*"
+
+[headers.values]
+X-Robots-Tag = "noindex"
+
+[[headers]]
+for = "/api/*"
+
+[headers.values]
+Cache-Control = "no-store, max-age=0"
+
+[[redirects]]
+from = "/api/*"
+to = "https://kulinar-backend.vercel.app/api/:splat"
+status = 200.0
+force = false
+
+[redirects.query]
+
+[redirects.conditions]
+
+[redirects.headers]
